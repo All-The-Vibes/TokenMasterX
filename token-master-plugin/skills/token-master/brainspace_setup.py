@@ -7,6 +7,7 @@ Configuration support does not certify actual host output replacement.
 """
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -93,6 +94,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", nargs="?")  # retained legacy positional; no workspace edits
     parser.add_argument("--host", choices=HOSTS, default="")
+    parser.add_argument("--client", choices=("auto", "cli", "vscode"), default="auto",
+                        help="Copilot client for diagnostics; configuration remains shared")
     parser.add_argument("--python", default=sys.executable, help="pre-provisioned runtime interpreter")
     parser.add_argument("--tokenizer-file", help="copy an existing SHA-256-verified local vocabulary; never downloads")
     parser.add_argument("--copilot-output-hook", action=argparse.BooleanOptionalAction, default=None,
@@ -109,6 +112,9 @@ def main():
     args = parser.parse_args()
     try:
         host = resolve_host(args.host)
+        client = (args.client if args.client != "auto" else
+                  "vscode" if os.environ.get("VSCODE_PID")
+                  or os.environ.get("TERM_PROGRAM", "").lower() == "vscode" else "cli")
         home = host_home(host)
         brainspace_mcp = args.brainspace_mcp if args.brainspace_mcp is not None else host != "copilot"
         if args.copilot_output_hook and host != "copilot":
@@ -186,7 +192,7 @@ def main():
             if host == "copilot":
                 tokenomics = _wire_tokenomics_skill(home, python)
         print(f"[brainspace] {'uninstalled configuration' if args.uninstall else 'configured'}: {config_path(host)}")
-        print(json.dumps({**capabilities(host),
+        print(json.dumps({**capabilities(host, client=client),
                           "hook_installed": copilot_hook_status(home) if host == "copilot"
                               else host == "claude" and not args.uninstall,
                           "repo_brief_hook_installed": copilot_session_hook_status(home) if host == "copilot" else False,

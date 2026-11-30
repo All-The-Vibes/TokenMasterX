@@ -113,7 +113,7 @@ def preflight(host, include_hook=False, include_session_hook=False):
 
 def wire_mcp(host, name, entry):
     if entry is not None and host == "copilot":
-        entry = {**entry, "type": "local", "tools": ["*"]}
+        entry = {**entry, "type": "stdio", "tools": ["*"]}
     writer = toml_server if host == "codex" else json_server
     return writer(config_path(host), name, entry)
 
@@ -156,9 +156,10 @@ def copilot_session_hook_status(home):
     return True if isinstance(start, list) and start.count(entry) == 1 else None
 
 
-def capabilities(host):
+def capabilities(host, client=""):
+    clients = ["cli", "vscode"] if host == "copilot" else ["cli", "desktop"] if host == "codex" else ["cli"]
     return {
-        "host": host, "configuration_clients": ["cli", "desktop"] if host == "codex" else ["cli"],
+        "host": host, "configuration_clients": clients, "client": client or None,
         "mcp": "model-invoked", "hook_configuration_supported": host in ("claude", "copilot"),
         "hook_launch_form": "exec-argv" if host in ("claude", "copilot") else None,
         "hook_output_contract": dict(CLAUDE_HOOK_CONTRACT) if host == "claude" else
@@ -167,8 +168,9 @@ def capabilities(host):
         "contract_review_date": "2026-10-09" if host == "copilot" else "2026-10-04",
         "note": ("Claude hook registration supported; output-schema and actual host acceptance require validation."
                  if host == "claude" else
-                 "MCP by default; native view-text hook requires --copilot-output-hook. "
-                 "Registration is not proof of host acceptance or token savings."
+                 "MCP and hooks are installed in the shared Copilot configuration used by CLI and VS Code. "
+                 "Registration is not proof of host acceptance or token savings; the VS Code lean agent "
+                 "is a stable tool profile, not per-request R2 routing."
                  if host == "copilot" else
                  "MCP-only adapter. No output replacement hook installed; configuration support is not runtime acceptance."),
     }

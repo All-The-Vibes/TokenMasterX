@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="#quickstart">Quickstart</a> · <a href="#how-it-works">How it works</a> · <a href="#proof-driven-development">Proofs</a> · <a href="#benchmark-summary-github-copilot-cli">Benchmarks</a> · <a href="https://all-the-vibes.github.io/TokenMasterX/">Interactive deck</a>
+  <a href="#quickstart">Quickstart</a> · <a href="token-master-plugin/docs/VSCODE.md">VS Code Copilot</a> · <a href="#how-it-works">How it works</a> · <a href="#proof-driven-development">Proofs</a> · <a href="#benchmark-summary-github-copilot-cli">Benchmarks</a> · <a href="https://all-the-vibes.github.io/TokenMasterX/">Interactive deck</a>
 </p>
 
 <p align="center"><sub>Measured November 1, 2026 under GitHub's default routing, on Copilot CLI 1.0.105 with GPT-6 Astra, on short Django caller lookups. Each saving is against its own stock run on the same day. "Up to" is the best pooled result of any run under default routing: 53% fewer tokens and 54% lower cold-start cost, with 95% CIs of 48 to 57% and 53 to 56%. Runs through an evaluation relay on an older build went as high as 58.5% fewer tokens (table below). The no-flags range is the 95% CI of its run; the point estimate is 19%. The cost figure prices each session's first call as a cache miss; the bill itself fell 47% with <code>--lean</code>. Token counts and charges come from GitHub's own per-call records.</sub></p>
@@ -49,6 +49,21 @@ Start `copilot` in the repository and type **`/token-master`**. It indexes the r
 
 Type **`/tokenomics`** anytime to view your token usage, GitHub charges, and TokenMaster savings.
 
+### VS Code Copilot
+
+The same plugin and Copilot home configuration work in VS Code. Install TokenMasterX
+from **Chat: Open Customizations → Plugins**, prepare the runtime above, then run
+`/token-master setup` in a **Copilot** chat. Start a new chat, select **TokenMaster**
+for ordinary lean coding or **TokenMaster Full** for tasks that need the complete
+Copilot tool inventory, and run `/token-master status` to verify MCP, brief, hooks,
+and agents.
+
+VS Code receives repo-brief injection, R6 navigation/class skeletons, and a stable
+lean agent profile. Exact CLI `R2` per-request tool-schema routing and Copilot
+prompt-cache control are not exposed to TokenMasterX in VS Code; the integration
+does not claim CLI-equivalent savings there. See [VS Code Copilot](token-master-plugin/docs/VSCODE.md)
+for setup, live verification, trust, remote environments, limitations, and cleanup.
+
 ### 4. Start Copilot CLI through the launcher
 
 Once `/token-master` has configured your host (or after running `brainspace_setup.py --host copilot` manually), start `copilot` through the installed launcher. Use the runtime's Python: in BYOK mode the launcher's shaping needs its `tiktoken`.
@@ -65,7 +80,7 @@ Once `/token-master` has configured your host (or after running `brainspace_setu
 
 Remove TokenMaster's Copilot configuration before you remove the plugin, because the uninstall scripts ship inside it:
 
-1. In Copilot CLI, type **`/token-master uninstall`**. It runs `setup.py --host copilot --uninstall` and `brainspace_setup.py --host copilot --uninstall`, which remove only what TokenMaster added: `tokenmaster-nav`, its agent, the `view` and `sessionStart` hooks, and `/tokenomics`.
+1. In Copilot CLI or VS Code Copilot, type **`/token-master uninstall`**. It runs `setup.py --host copilot --uninstall` and `brainspace_setup.py --host copilot --uninstall`, which remove only what TokenMaster added: `tokenmaster-nav`, the Lean/Full agents, the `view` and `sessionStart` hooks, and `/tokenomics`.
 2. Run `copilot plugin uninstall token-master@token-master`, then `copilot plugin marketplace remove token-master`. If you installed with the older direct command, run `copilot plugin uninstall token-master` instead.
 3. Optional, with Copilot closed: delete `$HOME\.copilot\token-master` (the launcher, its launch log and, if you used MD-1 routing without an API key, `md1-token.json`, a cached Entra access token) and `$HOME\.copilot\token-master-runtime`. Also delete the `*.token-master-backup-*` and `*.token-master-owned.json` files that uninstall leaves next to `mcp-config.json`, `settings.json` and `agents\token-master.agent.md`; the backups are full copies of those files, including other servers' settings. In each indexed repository, delete `.token-master` and its `.gitignore` line, and `graphify-out` with its line unless you use Graphify on its own.
 
@@ -80,6 +95,7 @@ If you already uninstalled the plugin, install it again, run step 1, then uninst
 3. **Cache-Safe Output Shaping (`request_policy.py`)** — Folds `rg`/`glob` output losslessly and compacts oversized `view` reads **once** when appended. Never rewrites earlier messages, so the provider's prompt cache stays valid.
 4. **Cache-Stable BYOK Bridge (`stable_session_prefix`)** — Moves the per-session `Session folder:` UUID out of the system prompt in BYOK mode so sessions in the same folder share the cached prompt on call 1.
 5. **One-Shot Repo & Cross-Session Recall Brief (`repo_brief.py` + `hooks.sessionStart`)** — Injects a deterministic `<= 320`-token architectural map (`.token-master/brief.md`: layout, call-graph hubs, entrypoints, and verified prior-session `Recall:` targets refreshed from `.token-master/recall.jsonl`) once at `source == "new"` session start, skipping `--resume` so transcripts stay cache-stable (`--no-copilot-repo-brief` or `TOKENMASTER_REPO_BRIEF=0` disables it).
+6. **Shared VS Code Copilot integration (`agent.template.copilot*.md` + native Copilot config)** — Exposes the same MCP and brief/output hooks to VS Code's Copilot harness, with an opt-in stable `TokenMaster` lean agent and an explicit `TokenMaster Full` fallback. VS Code does not expose TokenMasterX's CLI-only per-request `R2` tool-catalog mutation or provider cache control.
 
 The rules behind 1–4 are proved in Lean 4. See [Proof-driven development](#proof-driven-development).
 

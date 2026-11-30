@@ -9,6 +9,13 @@ and the project aims to follow semantic versioning.
 
 ### Added
 
+- VS Code Copilot agent support through the shared Copilot harness: Agent Plugins
+  1.0 metadata, ownership-safe `TokenMaster` Lean and `TokenMaster Full` custom
+  agents, native `mcp-config.json` / hook reuse, read-only `/token-master status`,
+  VS Code installation/usage diagnostics, and an explicit support matrix separating
+  repo brief + R6 MCP navigation from unsupported per-request R2 tool-schema routing
+  and Copilot-owned prompt-cache control.
+
 - R2 zero-network distilled local capability router, symmetric pragmatic discourse deixis, and 2-stage warm-cache Bayes
   resume escalation (`brainspace/local_router.py`, `brainspace/local_router_weights.py`, `--router {auto,regex,r2,md1}` /
   `TOKENMASTER_ROUTER`, `--resume-escalate {off,v1,r2}` / `TOKENMASTER_RESUME_ESCALATE`, `router` + `router_ms` telemetry
