@@ -65,6 +65,8 @@ def test_host_roundtrip_preserves_unrelated(homes, host):
     assert path.read_bytes() == first
     data = tomllib.loads(path.read_text("utf-8")) if host == "codex" else json.loads(first)
     assert data["mcp_servers" if host == "codex" else "mcpServers"]["brainspace"]["args"] == entry["args"]
+    if host == "copilot":
+        assert data["mcpServers"]["brainspace"]["type"] == "stdio"
     assert list(path.parent.glob(path.name + ".token-master-backup-*"))
     wire_mcp(host, "brainspace", None)
     assert path.read_text("utf-8") == original if host == "codex" else json.loads(path.read_bytes()) == {"theme": "keep"}
@@ -127,6 +129,10 @@ def test_host_resolution_and_capability(homes):
     assert cap["configuration_clients"] == ["cli", "desktop"]
     assert cap["runtime_verified"] is False
     assert cap["transparent_replacement"] is False
+    copilot = capabilities("copilot", client="vscode")
+    assert copilot["configuration_clients"] == ["cli", "vscode"]
+    assert copilot["client"] == "vscode"
+    assert "stable tool profile" in copilot["note"]
 
 
 def test_runtime_argv_unicode_no_network(homes, tmp_path):
@@ -420,9 +426,14 @@ def test_graph_setup_fake_supplier_real_installer_in_temp_home(homes, monkeypatc
             assert "--with" not in text
             assert "fixture-graphify" not in text
             assert "tokenmaster-nav:" in text and "`impact` lists callers" in text
+            assert "strict-tools-list: true" in text and "'edit'" in text
+            full = (host_home(host) / "agents" / "token-master-full.agent.md").read_text("utf-8")
+            assert "name: TokenMaster Full" in full and "tools: ['*']" in full
         monkeypatch.setattr(sys, "argv", ["setup.py", "--host", host, "--uninstall"])
         assert setup.main() == 0
         assert not config_path(host).is_file() or "tokenmaster-nav" not in config_path(host).read_text("utf-8")
+        if host == "copilot":
+            assert not (host_home(host) / "agents" / "token-master-full.agent.md").exists()
 
 
 @pytest.mark.parametrize("rust, grammar, warned", [(True, False, True), (True, True, False), (False, False, False)])

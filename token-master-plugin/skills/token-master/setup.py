@@ -3,6 +3,7 @@
 
 Usage: python setup.py [REPO_ROOT] --host claude|codex|copilot --python PATH
        python setup.py --host HOST --uninstall
+       python setup.py [REPO_ROOT] --host copilot --status [--client cli|vscode|auto]
 
 PATH must be an already provisioned runtime. Launch never resolves dependencies.
 The navigation server (navigation_mcp.py) answers locate, read_symbol and impact
@@ -12,6 +13,7 @@ supports CLI/Desktop MCP only; no native routing agent or output hook is claimed
 import argparse
 import hashlib
 import json
+import os
 import time
 import shutil
 import subprocess
@@ -43,6 +45,15 @@ NAV_MODULES = (
 
 _resolve_host = resolve_host
 _host_home = host_home
+
+
+def _resolve_client(value):
+    value = (value or "auto").lower()
+    if value != "auto":
+        return value
+    if os.environ.get("VSCODE_PID") or os.environ.get("TERM_PROGRAM", "").lower() == "vscode":
+        return "vscode"
+    return "cli"
 
 
 def _git_root(start: Path) -> Path:
@@ -130,7 +141,7 @@ def _remove_owned_servers(host: str, names) -> None:
             wire_mcp(host, name, None)
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", nargs="?")
     parser.add_argument("--host", "-H", choices=HOSTS, default="")
@@ -141,10 +152,22 @@ def main() -> int:
                         help="brief synthesis algorithm (default: r1 submodular knapsack; v1 for legacy baseline)")
     parser.add_argument("--class-skeleton", choices=("r6", "v1"), default=None,
                         help="oversized container read_symbol mode (default: r6 skeletal projection; v1 for truncated linear baseline)")
+    parser.add_argument("--client", choices=("auto", "cli", "vscode"), default="auto",
+                        help="Copilot client for diagnostics and setup guidance; configuration is shared")
+    parser.add_argument("--status", action="store_true",
+                        help="report shared Copilot configuration and repository readiness without changing files")
     parser.add_argument("--refresh-brief", action="store_true",
                         help="rebuild .token-master/brief.md from the existing index and recall.jsonl without re-running graphify")
     parser.add_argument("--uninstall", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    client = _resolve_client(args.client)
+    if args.status and args.uninstall:
+        return _fail("--status cannot be combined with --uninstall")
+    if args.status:
+        if args.host and args.host != "copilot":
+            return _fail("--status currently supports the shared Copilot configuration only")
+        from copilot_status import main as status_main
+        return status_main([args.repo or ".", "--client", client])
     if args.refresh_brief:
         passed = Path(args.repo).resolve() if args.repo else Path.cwd()
         if not passed.is_dir():
@@ -162,11 +185,13 @@ def main() -> int:
     host = _resolve_host(args.host)
     home = _host_home(host)
     preflight(host)
-    agent_file = "token-master.agent.md" if host == "copilot" else "token-master.md"
     if args.uninstall:
         _remove_owned_servers(host, (NAV_SERVER, *LEGACY_SERVERS))
-        if host != "codex":
-            owned_file(home / "agents" / agent_file, None)
+        if host == "copilot":
+            for filename in ("token-master.agent.md", "token-master-full.agent.md"):
+                owned_file(home / "agents" / filename, None)
+        elif host == "claude":
+            owned_file(home / "agents" / "token-master.md", None)
         print("[token-master] removed owned host configuration; retained indexes, packages and user settings.")
         return 0
     receipt = validate_runtime(args.python, ("mcp",))
@@ -285,8 +310,24 @@ def main() -> int:
 
     extra_args = ("--class-skeleton", args.class_skeleton) if args.class_skeleton else ()
     entry = runtime_entry(python, str(nav_target), extra=extra_args)
-    agent_path = None
-    if host != "codex":
+    agent_paths = []
+    if host == "copilot":
+        templates = {
+            "token-master.agent.md": "agent.template.copilot.md",
+            "token-master-full.agent.md": "agent.template.copilot-full.md",
+        }
+        for filename, template_name in templates.items():
+            template = (SKILL_DIR / template_name).read_text(encoding="utf-8")
+            agent = (template
+                     .replace("command: __UV__", "command: " + json.dumps(python))
+                     .replace("args: ['run', '--with', 'mcp', 'python', '__MCP_SCRIPT__']",
+                              "args: " + json.dumps(entry["args"], ensure_ascii=False))
+                     .replace("__UV__", python)
+                     .replace("__MCP_SCRIPT__", str(nav_target)))
+            agent_path = home / "agents" / filename
+            owned_file(agent_path, agent.encode("utf-8"))
+            agent_paths.append(agent_path)
+    elif host == "claude":
         template = (SKILL_DIR / f"agent.template.{host}.md").read_text(encoding="utf-8")
         agent = (template
                  .replace("command: __UV__", "command: " + json.dumps(python))
@@ -294,8 +335,9 @@ def main() -> int:
                           "args: " + json.dumps(entry["args"], ensure_ascii=False))
                  .replace("__UV__", python)
                  .replace("__MCP_SCRIPT__", str(nav_target)))
-        agent_path = home / "agents" / agent_file
+        agent_path = home / "agents" / "token-master.md"
         owned_file(agent_path, agent.encode("utf-8"))
+        agent_paths.append(agent_path)
     _remove_owned_servers(host, LEGACY_SERVERS)
     mcp_config_path = wire_mcp(host, NAV_SERVER, entry)
 
@@ -313,17 +355,21 @@ def main() -> int:
             f"  brief:   {repo / '.token-master' / 'brief.md'}  "
             f"({brief_meta['tokens']} tokens, {brief_meta['hub_count']} hubs, {brief_meta['recall_count']} recall)"
         )
-    summary.append(f"  agent:  {agent_path}")
+    summary.append(f"  agents: {', '.join(map(str, agent_paths)) if agent_paths else 'none'}")
     summary.append(f"  server: {nav_target}")
     if mcp_config_path is not None:
         summary.append(f"  mcp config: {mcp_config_path}")
     if host == "codex":
         summary.append("Codex CLI/Desktop MCP configured; no Codex routing agent or replacement hook installed.")
     else:
-        command = "copilot" if host == "copilot" else "claude"
-        summary.append(f"Restart {'Copilot' if host == 'copilot' else 'Claude Code'} (or start it with "
-                       f"`{command} --agent token-master`) to activate navigation.")
-    summary.append(json.dumps(capabilities(host)))
+        if host == "copilot" and client == "vscode":
+            summary.append("Start a new VS Code Copilot chat and select `TokenMaster` (lean) or "
+                           "`TokenMaster Full`; restart/reload VS Code if discovery is not updated.")
+        else:
+            command = "copilot" if host == "copilot" else "claude"
+            summary.append(f"Restart {'Copilot' if host == 'copilot' else 'Claude Code'} (or start it with "
+                           f"`{command} --agent token-master`) to activate navigation.")
+    summary.append(json.dumps(capabilities(host, client=client)))
     print("\n".join(summary))
     return 0
 

@@ -9,6 +9,24 @@ Use the smallest requested surface. An informational or explain-only request doe
 not authorize repository edits or a host installation. Preserve requested depth,
 proofs, safety checks and justified reusable abstractions.
 
+## Command intent
+
+Interpret the request before running installers:
+
+- `/token-master setup` or `/token-master`: prepare the current git repository and
+  configure the selected host.
+- `/token-master status`: run `copilot_status.py` or `setup.py <repo> --status`
+  and make no changes.
+- `/token-master refresh`: rebuild the graph/symbol index and repo brief by rerunning
+  the graph setup; if the user explicitly asks only for recall-aware brief refresh,
+  use `setup.py <repo> --refresh-brief`.
+- `/token-master uninstall`: remove only TokenMaster-owned host configuration.
+
+The execution harness is `copilot` in both Copilot CLI and VS Code Copilot. When the
+request comes from VS Code, use `--client vscode` for truthful setup/status guidance.
+Do not create `.vscode/mcp.json`; the supported shared native Copilot destination is
+`$COPILOT_HOME/mcp-config.json` (or `~/.copilot/mcp-config.json`).
+
 ## Graph navigation setup
 
 Run the script from this skill directory with the requested repository, explicit
@@ -18,6 +36,10 @@ host and an already provisioned pinned runtime:
 <runtime-python> setup.py <repo-root> --host claude|codex|copilot --python <runtime-python>
 ```
 
+For VS Code Copilot, append `--client vscode`. It installs the same shared MCP server
+and two user-scoped Copilot agents: `TokenMaster` (stable lean tool profile) and
+`TokenMaster Full` (complete Copilot tool inventory with compact-navigation guidance).
+
 For Copilot, then run the second installer from the same directory. Copilot setup is
 complete only when both commands succeed; this one installs the `view` output hook,
 the launcher and `/tokenomics`:
@@ -25,6 +47,18 @@ the launcher and `/tokenomics`:
 ```text
 <runtime-python> brainspace_setup.py --host copilot --python <runtime-python>
 ```
+
+Pass `--client vscode` to this command as well when invoked from VS Code. The files
+remain in the shared Copilot home, so an already completed CLI installation is reused.
+
+After both commands, run a read-only status check:
+
+```text
+<runtime-python> copilot_status.py <repo-root> --client vscode
+```
+
+For a machine-readable result, add `--json`; add `--strict` only when the caller wants
+a nonzero exit if core shared configuration or repository artifacts are missing.
 
 Both need an already provisioned runtime: an interpreter with the exact pins in the
 plugin's `requirements-runtime.txt` and closure lock. Look first in
@@ -90,6 +124,31 @@ Both remove only configuration TokenMaster owns. These scripts ship inside the
 plugin, so they must run before `copilot plugin uninstall token-master@token-master`;
 tell the user to run that next. The runtime, `<COPILOT_HOME>/token-master/` and each
 repository's `.token-master/` and `graphify-out/` stay until the user deletes them.
+
+## VS Code Copilot use
+
+After setup, start a new Copilot chat, keep the **Copilot** Session Target selected,
+and choose **TokenMaster** in the Agent dropdown. The agent remains selected until the
+user switches it. The standard Copilot agent still receives the shared repo-brief hook
+and navigation MCP, but only `TokenMaster` applies the stable lean tool profile.
+
+For normal implementation or debugging requests, the agent should use `locate`,
+`read_symbol`, and `impact` before broad search or whole-file reads. If a task needs
+subagents, workflows, session-history search, or Copilot documentation tools, tell the
+user to switch to **TokenMaster Full** or the standard agent rather than silently
+lacking the capability. Copilot may add host-required standard tools even when the
+agent requests a strict profile.
+
+TokenMasterX cannot alter VS Code Copilot's request tool catalog per prompt and cannot
+control its provider cache. The VS Code integration therefore provides:
+
+- a fixed lean agent tool profile, not CLI `R2` routing;
+- one-time new-session brief injection and no TokenMaster-generated resume mutation;
+- R6 class skeleton navigation through MCP;
+- optional `postToolUse` output shaping under the shared Copilot hook contract.
+
+Report these as implementation boundaries, never as measured CLI-equivalent routing or
+cache savings.
 
 ## Recoverable views
 
