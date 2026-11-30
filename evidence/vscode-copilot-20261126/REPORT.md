@@ -1,11 +1,11 @@
 # VS Code Copilot support functional probe
 
-**Date:** 2026-11-26  
-**Scope:** Shared Copilot harness configuration consumed by VS Code Copilot.  
+**Date:** 2026-11-26
+**Scope:** Shared Copilot harness configuration consumed by VS Code Copilot.
 **Codebase:** latest `master` (`5fd7ded`) plus the VS Code support implementation in
-this working tree.  
-**Model:** `gpt-6-astra`  
-**Copilot shared-harness runtime:** `1.0.114` (`--no-auto-update`)  
+this working tree.
+**Model:** `gpt-6-astra`
+**Copilot shared-harness runtime:** `1.0.114` (`--no-auto-update`)
 **Outcome:** PASS, 2/2 live tasks
 
 ## Method
